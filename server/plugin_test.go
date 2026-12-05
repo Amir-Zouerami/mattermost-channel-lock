@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/mattermost/mattermost/server/public/model"
@@ -33,6 +34,8 @@ func setup(t *testing.T, raw settings) (*Plugin, *plugintest.API) {
 	api.On("LogInfo", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Maybe()
 	api.On("HasPermissionTo", adminID, model.PermissionManageSystem).Return(true).Maybe()
 	api.On("HasPermissionTo", memberID, model.PermissionManageSystem).Return(false).Maybe()
+
+	api.On("PublishWebSocketEvent", locksChangedEvent, mock.Anything, mock.Anything).Return()
 
 	p := &Plugin{}
 	p.SetAPI(api)
@@ -109,4 +112,52 @@ func TestBadEntriesDoNotUnlockTheRest(t *testing.T) {
 
 	assert.Equal(t, map[string]bool{lockedID: true}, p.config().locked)
 	api.AssertNumberOfCalls(t, "LogError", 2)
+}
+
+func TestChannelText(t *testing.T) {
+	p, api := setup(t, settings{LockedChannels: lockedID})
+	api.On("GetSession", "admin-session").Return(&model.Session{UserId: adminID}, nil)
+	api.On("GetSession", "member-session").Return(&model.Session{UserId: memberID}, nil)
+	old := &model.Channel{Id: lockedID, Header: "old"}
+	edited := &model.Channel{Id: lockedID, Header: "written in a locked channel"}
+
+	for session, want := range map[string]string{"member-session": defaultRejection, "admin-session": "", "": ""} {
+		_, reason := p.ChannelWillBeUpdated(&plugin.Context{SessionId: session}, edited, old)
+		assert.Equal(t, want, reason, "session %q", session)
+	}
+
+	_, reason := p.ChannelWillBeUpdated(&plugin.Context{SessionId: "member-session"}, old, old)
+	assert.Empty(t, reason, "changes that add no text pass")
+
+	_, reason = p.ChannelWillBeUpdated(&plugin.Context{SessionId: "member-session"},
+		&model.Channel{Id: openID, Header: "new"}, &model.Channel{Id: openID})
+	assert.Empty(t, reason, "other channels are untouched")
+}
+
+func TestLocksEndpoint(t *testing.T) {
+	hiddenID := model.NewId()
+	request := func(p *Plugin, method, path, userID string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, nil)
+		if userID != "" {
+			r.Header.Set("Mattermost-User-Id", userID)
+		}
+		w := httptest.NewRecorder()
+		p.ServeHTTP(nil, w, r)
+		return w
+	}
+	p, api := setup(t, settings{LockedChannels: lockedID + " " + hiddenID})
+	api.On("HasPermissionToChannel", mock.Anything, lockedID, model.PermissionReadChannel).Return(true)
+	api.On("HasPermissionToChannel", mock.Anything, hiddenID, model.PermissionReadChannel).Return(false)
+
+	w := request(p, http.MethodGet, "/api/v1/locks", memberID)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `{"channel_ids":["`+lockedID+`"],"message":"`+defaultRejection+`"}`, w.Body.String())
+
+	assert.Equal(t, http.StatusUnauthorized, request(p, http.MethodGet, "/api/v1/locks", "").Code)
+	assert.Equal(t, http.StatusNotFound, request(p, http.MethodPost, "/api/v1/locks", memberID).Code)
+	assert.Equal(t, http.StatusNotFound, request(p, http.MethodGet, "/other", memberID).Code)
+
+	p, _ = setup(t, settings{LockedChannels: lockedID, AllowSystemAdmins: true})
+	w = request(p, http.MethodGet, "/api/v1/locks", adminID)
+	assert.JSONEq(t, `{"channel_ids":[],"message":"`+defaultRejection+`"}`, w.Body.String())
 }

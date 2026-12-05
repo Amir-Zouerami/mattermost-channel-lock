@@ -10,9 +10,11 @@ all: check test bundle
 check:
 	@test -z "$$(gofmt -l server)" || { gofmt -l server; exit 1; }
 	go vet ./...
+	node --check webapp/main.js
 
 test:
 	go test ./...
+	node --test webapp/*.test.js
 
 build:
 	@for arch in $(ARCHES); do \
@@ -24,5 +26,5 @@ build:
 bundle: build
 	@mkdir -p dist
 	tar -czf $(BUNDLE) --transform 's,^,$(PLUGIN_ID)/,' \
-		plugin.json LICENSE $(foreach arch,$(ARCHES),server/dist/plugin-linux-$(arch))
+		plugin.json LICENSE webapp/main.js $(foreach arch,$(ARCHES),server/dist/plugin-linux-$(arch))
 	@echo "created $(BUNDLE)"

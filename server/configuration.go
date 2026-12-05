@@ -50,10 +50,16 @@ func (p *Plugin) OnConfigurationChange() error {
 		p.API.LogInfo("Locking channel", "entry", entry, "channel_id", id)
 	}
 
+	p.setConfig(next)
+	// Open browser tabs ask again for the channels they may not write in.
+	p.API.PublishWebSocketEvent(locksChangedEvent, map[string]any{}, &model.WebsocketBroadcast{})
+	return nil
+}
+
+func (p *Plugin) setConfig(next *configuration) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 	p.configuration = next
-	return nil
 }
 
 func splitEntries(list string) []string {
