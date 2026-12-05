@@ -1,0 +1,41 @@
+{
+	"id": "dev.zouerami.channel-lock",
+	"name": "Channel Lock",
+	"description": "Make chosen channels read-only on any Mattermost edition, including Team Edition.",
+	"version": "1.0.0",
+	"min_server_version": "10.0.0",
+	"homepage_url": "https://github.com/Amir-Zouerami/mattermost-channel-lock",
+	"support_url": "https://github.com/Amir-Zouerami/mattermost-channel-lock/issues",
+	"server": {
+		"executables": {
+			"linux-amd64": "server/dist/plugin-linux-amd64",
+			"linux-arm64": "server/dist/plugin-linux-arm64"
+		}
+	},
+	"settings_schema": {
+		"header": "Locked channels are read-only: no new messages, replies, edits or file uploads.",
+		"settings": [
+			{
+				"key": "LockedChannels",
+				"display_name": "Locked channels",
+				"type": "longtext",
+				"help_text": "One channel per line (commas also work), written as a channel ID or as team-url-name/channel-url-name. A channel ID keeps working if the channel is renamed.",
+				"default": ""
+			},
+			{
+				"key": "AllowSystemAdmins",
+				"display_name": "Let system admins write",
+				"type": "bool",
+				"help_text": "When on, system admins can still post, edit and upload in locked channels.",
+				"default": false
+			},
+			{
+				"key": "RejectionMessage",
+				"display_name": "Message shown to blocked users",
+				"type": "text",
+				"help_text": "Leave empty for the default: This channel is locked.",
+				"default": ""
+			}
+		]
+	}
+}
